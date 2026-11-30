@@ -36,10 +36,54 @@ jobs:
         run: |
           set -e
           mkdir -p /tmp/vreng/app
-          echo "==> Baixando $MF_URL"
-          curl -fL -o /tmp/vreng/app.zip "$MF_URL"
-          echo "==> Tamanho: $(stat -c%s /tmp/vreng/app.zip) bytes"
-          unzip -o /tmp/vreng/app.zip -d /tmp/vreng/app
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+          ZIP=/tmp/vreng/app.zip
+          rm -f "$ZIP"
+
+          is_zip() { [ -f "$ZIP" ] && unzip -t "$ZIP" > /dev/null 2>&1; }
+
+          # ── Tentativa 1: endpoint /download/ direto (com User-Agent de navegador) ──
+          echo "==> Tentativa 1: download direto"
+          curl -fL --retry 3 -A "$UA" -e "https://www.mediafire.com/" -o "$ZIP" "$MF_URL" || true
+          if is_zip; then echo "✅ ZIP válido obtido (direto)"; fi
+
+          # ── Tentativa 2: extrair o link direto da página do arquivo ──
+          if ! is_zip; then
+            echo "==> Tentativa 2: extrair link direto da página do arquivo"
+            KEY=$(echo "$MF_URL" | sed -E 's|.*/download/([^/]+)/.*|\1|')
+            FNAME=$(echo "$MF_URL" | sed -E 's|.*/download/[^/]+/(.*)|\1|')
+            if [ -n "$KEY" ] && [ "$KEY" != "$MF_URL" ]; then
+              PAGE_URL="https://www.mediafire.com/file/$KEY/$FNAME/file"
+              curl -sL -A "$UA" -o /tmp/vreng/page.html "$PAGE_URL" || true
+              DIRECT=$(grep -oE 'https://download[0-9]+\.mediafire\.com[^" ]+' /tmp/vreng/page.html | head -1 || true)
+              if [ -n "$DIRECT" ]; then
+                echo "==> Link direto encontrado, baixando..."
+                curl -fL --retry 3 -A "$UA" -o "$ZIP" "$DIRECT" || true
+              fi
+            fi
+            if is_zip; then echo "✅ ZIP válido obtido (link direto)"; fi
+          fi
+
+          # ── Tentativa 3: nome do arquivo com %20 em vez de + ──
+          if ! is_zip; then
+            echo "==> Tentativa 3: variação do nome do arquivo (%20)"
+            ALT_URL=$(echo "$MF_URL" | sed 's/+/%20/g')
+            curl -fL --retry 3 -A "$UA" -e "https://www.mediafire.com/" -o "$ZIP" "$ALT_URL" || true
+            if is_zip; then echo "✅ ZIP válido obtido (variação %20)"; fi
+          fi
+
+          # ── Resultado ──
+          if ! is_zip; then
+            echo "❌ ERRO: não foi possível baixar um ZIP válido do MediaFire."
+            echo "Tipo do arquivo baixado:"
+            file "$ZIP" 2>/dev/null || true
+            echo "Primeiros 500 bytes:"
+            head -c 500 "$ZIP" 2>/dev/null || true
+            echo ""
+            exit 1
+          fi
+          echo "==> Tamanho do ZIP: $(stat -c%s "$ZIP") bytes"
+          unzip -o "$ZIP" -d /tmp/vreng/app
           # Se o zip contém uma única pasta, usa ela como raiz do app
           APP_DIR=/tmp/vreng/app
           if [ "$(find "$APP_DIR" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] && [ -d "$(find "$APP_DIR" -mindepth 1 -maxdepth 1)" ]; then

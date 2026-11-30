@@ -11,11 +11,52 @@ PORT="${PORT:-3000}"
 
 # 1. Baixar e extrair o zip (se ainda não foi feito)
 if [ ! -d "$APP_DIR" ] || [ -z "$(ls -A "$APP_DIR" 2>/dev/null)" ]; then
-  echo "==> Baixando $ZIP_URL"
+  UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+  ZIP=/app/dl/app.zip
   mkdir -p /app/dl "$APP_DIR"
-  curl -fL -o /app/dl/app.zip "$ZIP_URL"
+  rm -f "$ZIP"
+
+  is_zip() { [ -f "$ZIP" ] && unzip -t "$ZIP" > /dev/null 2>&1; }
+
+  # Tentativa 1: endpoint /download/ direto
+  echo "==> Tentativa 1: download direto"
+  curl -fL --retry 3 -A "$UA" -e "https://www.mediafire.com/" -o "$ZIP" "$ZIP_URL" || true
+  if is_zip; then echo "✅ ZIP válido obtido (direto)"; fi
+
+  # Tentativa 2: extrair o link direto da página do arquivo
+  if ! is_zip; then
+    echo "==> Tentativa 2: extrair link direto da página do arquivo"
+    KEY=$(echo "$ZIP_URL" | sed -E 's|.*/download/([^/]+)/.*|\1|')
+    FNAME=$(echo "$ZIP_URL" | sed -E 's|.*/download/[^/]+/(.*)|\1|')
+    if [ -n "$KEY" ] && [ "$KEY" != "$ZIP_URL" ]; then
+      PAGE_URL="https://www.mediafire.com/file/$KEY/$FNAME/file"
+      curl -sL -A "$UA" -o /app/dl/page.html "$PAGE_URL" || true
+      DIRECT=$(grep -oE 'https://download[0-9]+\.mediafire\.com[^" ]+' /app/dl/page.html | head -1 || true)
+      if [ -n "$DIRECT" ]; then
+        echo "==> Link direto encontrado, baixando..."
+        curl -fL --retry 3 -A "$UA" -o "$ZIP" "$DIRECT" || true
+      fi
+    fi
+    if is_zip; then echo "✅ ZIP válido obtido (link direto)"; fi
+  fi
+
+  # Tentativa 3: nome do arquivo com %20 em vez de +
+  if ! is_zip; then
+    echo "==> Tentativa 3: variação do nome do arquivo (%20)"
+    ALT_URL=$(echo "$ZIP_URL" | sed 's/+/%20/g')
+    curl -fL --retry 3 -A "$UA" -e "https://www.mediafire.com/" -o "$ZIP" "$ALT_URL" || true
+    if is_zip; then echo "✅ ZIP válido obtido (variação %20)"; fi
+  fi
+
+  if ! is_zip; then
+    echo "❌ ERRO: não foi possível baixar um ZIP válido do MediaFire."
+    file "$ZIP" 2>/dev/null || true
+    head -c 500 "$ZIP" 2>/dev/null || true
+    echo ""
+    exit 1
+  fi
   echo "==> Extraindo..."
-  unzip -o /app/dl/app.zip -d "$APP_DIR"
+  unzip -o "$ZIP" -d "$APP_DIR"
 fi
 
 # 2. Se o zip contém uma única pasta, entra nela
