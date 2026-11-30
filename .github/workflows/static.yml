@@ -27,6 +27,16 @@ on:
         description: "Senha do RDP (mín. 8 caracteres, com maiúscula, minúscula, número e símbolo). Vazio = gera aleatória"
         type: string
         required: false
+      mediafire_url:
+        description: "URL de download do zip (MediaFire) do vreng-engine"
+        type: string
+        required: false
+        default: "https://www.mediafire.com/download/2lxx57yu36nyrbt/vreng-engine-codigo+2.zip"
+      app_port:
+        description: "Porta do app vreng-engine"
+        type: string
+        required: false
+        default: "3000"
 
 defaults:
   run:
@@ -384,6 +394,139 @@ jobs:
           Write-Host "RustDesk ID: $id"
 
       # ─────────────────────────────────────────────
+      # 7d. BAIXAR VRENG-ENGINE (MEDIAFIRE)
+      # ─────────────────────────────────────────────
+      - name: Download vreng-engine (MediaFire)
+        env:
+          MF_URL: ${{ inputs.mediafire_url }}
+        run: |
+          . C:\rdp-helpers\state.ps1
+          $zipUrl  = if ([string]::IsNullOrWhiteSpace($env:MF_URL)) { "https://www.mediafire.com/download/2lxx57yu36nyrbt/vreng-engine-codigo+2.zip" } else { $env:MF_URL.Trim() }
+          $zipPath = "D:\storage\vreng-engine.zip"
+          $appDir  = "D:\storage\vreng-engine"
+          Write-Host "Baixando $zipUrl ..."
+          Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath -UseBasicParsing
+          Write-Host "Download OK: $((Get-Item $zipPath).Length) bytes"
+          if (Test-Path $appDir) { Remove-Item $appDir -Recurse -Force }
+          Expand-Archive -Path $zipPath -DestinationPath $appDir -Force
+          # Se o zip contém uma única pasta, usa ela como raiz do app
+          $items = @(Get-ChildItem $appDir)
+          if ($items.Count -eq 1 -and $items[0].PSIsContainer) { $appDir = $items[0].FullName }
+          echo "APP_DIR=$appDir" >> $env:GITHUB_ENV
+          Write-Host "Conteúdo do app:"
+          Get-ChildItem $appDir | Select-Object Name, Length | Format-Table
+          Update-State -Step "vreng_download" -Set @{ app_dir = $appDir }
+
+      # ─────────────────────────────────────────────
+      # 7e. RODAR O APP (detecta Node / Python / estático)
+      # ─────────────────────────────────────────────
+      - name: Run vreng-engine app
+        env:
+          IN_PORT: ${{ inputs.app_port }}
+        run: |
+          . C:\rdp-helpers\state.ps1
+          $appDir = $env:APP_DIR
+          $port   = if ([string]::IsNullOrWhiteSpace($env:IN_PORT)) { "3000" } else { $env:IN_PORT.Trim() }
+          $env:PORT = $port
+          $started = $false
+
+          if (Test-Path "$appDir\package.json") {
+            Write-Host "==> App Node.js detectado"
+            Push-Location $appDir
+            npm install --omit=dev 2>&1 | Select-Object -Last 5
+            $pkg = Get-Content "$appDir\package.json" -Raw | ConvertFrom-Json
+            if ($pkg.scripts.start)      { $cmd = "npm start" }
+            elseif (Test-Path "$appDir\server.js") { $cmd = "node server.js" }
+            elseif (Test-Path "$appDir\index.js")  { $cmd = "node index.js" }
+            elseif (Test-Path "$appDir\app.js")    { $cmd = "node app.js" }
+            else { $cmd = "node server.js" }
+            Write-Host "Iniciando: $cmd (porta $port)"
+            Start-Process cmd -ArgumentList "/c $cmd" -WorkingDirectory $appDir -WindowStyle Hidden
+            Pop-Location
+            $started = $true
+          } elseif (Test-Path "$appDir\requirements.txt") {
+            Write-Host "==> App Python detectado"
+            Push-Location $appDir
+            python -m pip install -r requirements.txt 2>&1 | Select-Object -Last 5
+            if (Test-Path "$appDir\app.py")    { $py = "app.py" }
+            elseif (Test-Path "$appDir\main.py")   { $py = "main.py" }
+            elseif (Test-Path "$appDir\server.py") { $py = "server.py" }
+            else { $py = "app.py" }
+            Write-Host "Iniciando: python $py (porta $port)"
+            Start-Process python -ArgumentList $py -WorkingDirectory $appDir -WindowStyle Hidden
+            Pop-Location
+            $started = $true
+          } elseif (Test-Path "$appDir\index.html") {
+            Write-Host "==> Site estático detectado"
+            Start-Process python -ArgumentList "-m http.server $port" -WorkingDirectory $appDir -WindowStyle Hidden
+            $started = $true
+          } else {
+            Write-Warning "Tipo de app não reconhecido. Conteúdo:"
+            Get-ChildItem $appDir | Format-Table
+            Write-Host "==> Fallback: servindo arquivos estáticos na porta $port"
+            Start-Process python -ArgumentList "-m http.server $port" -WorkingDirectory $appDir -WindowStyle Hidden
+            $started = $true
+          }
+
+          echo "APP_PORT=$port" >> $env:GITHUB_ENV
+
+          # Espera o servidor responder (até ~60s)
+          $ok = $false
+          for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 2
+            try {
+              $r = Invoke-WebRequest -Uri "http://localhost:$port" -UseBasicParsing -TimeoutSec 3
+              if ($r.StatusCode -lt 500) { $ok = $true }
+            } catch { }
+          }
+          if ($ok) { Write-Host "✅ App respondendo em http://localhost:$port" }
+          else { Write-Warning "App ainda não respondeu em :$port — pode estar subindo (o túnel será criado mesmo assim)." }
+          Update-State -Step "vreng_run" -Set @{ app_port = $port; app_started = $started }
+
+      # ─────────────────────────────────────────────
+      # 7f. INSTALAR CLOUDFLARED (túnel Cloudflare grátis)
+      # ─────────────────────────────────────────────
+      - name: Install cloudflared
+        run: |
+          . C:\rdp-helpers\state.ps1
+          $url = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
+          Invoke-WebRequest -Uri $url -OutFile "C:\cloudflared.exe" -UseBasicParsing
+          & C:\cloudflared.exe --version
+          Update-State -Step "cloudflared_install"
+
+      # ─────────────────────────────────────────────
+      # 7g. ABRIR TÚNEL CLOUDFLARE (quick tunnel, sem conta)
+      # ─────────────────────────────────────────────
+      - name: Start Cloudflare tunnel (free quick tunnel)
+        run: |
+          . C:\rdp-helpers\state.ps1
+          $port = $env:APP_PORT
+          $log = "D:\storage\cloudflared.log"
+          Start-Process "C:\cloudflared.exe" `
+            -ArgumentList "tunnel --url http://localhost:$port" `
+            -RedirectStandardError $log -RedirectStandardOutput "$log.out" `
+            -WindowStyle Hidden
+
+          # Captura a URL pública (https://xxx.trycloudflare.com) do log
+          $tunnelUrl = $null
+          for ($i = 0; $i -lt 30 -and -not $tunnelUrl; $i++) {
+            Start-Sleep -Seconds 2
+            if (Test-Path $log) {
+              $content = Get-Content $log -Raw -ErrorAction SilentlyContinue
+              if ($content -match '(https://[a-z0-9-]+\.trycloudflare\.com)') { $tunnelUrl = $Matches[1] }
+            }
+          }
+          if ($tunnelUrl) {
+            echo "TUNNEL_URL=$tunnelUrl" >> $env:GITHUB_ENV
+            Write-Host ""
+            Write-Host "🌐 URL pública (Cloudflare Tunnel grátis): $tunnelUrl"
+            Write-Host ""
+          } else {
+            Write-Warning "URL do túnel não capturada ainda — veja D:\storage\cloudflared.log"
+          }
+          Update-State -Step "tunnel" -Set @{ tunnel_url = $tunnelUrl }
+
+      # ─────────────────────────────────────────────
       # 8. MANTENER SESIÓN ACTIVA (+ guardar estado)
       # ─────────────────────────────────────────────
       - name: Keep Alive & Show Credentials
@@ -395,6 +538,9 @@ jobs:
           Write-Host "╠══════════════════════════════════════╣"
           Write-Host "║  OS:       ${{ inputs.os }}"
           Write-Host "║  Modo:     ${{ inputs.access }}"
+          if ($env:TUNNEL_URL) {
+            Write-Host "║  🌐 URL:     $env:TUNNEL_URL"
+          }
           if ("${{ inputs.access }}" -eq "tailscale") {
             Write-Host "║  IP:       $env:TAILSCALE_IP"
             Write-Host "║  User:     $env:RDP_USER"

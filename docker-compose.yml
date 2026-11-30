@@ -1,0 +1,29 @@
+# ─────────────────────────────────────────────────────────────
+# vreng-engine — app + túnel Cloudflare grátis (quick tunnel)
+#
+# Uso:
+#   docker compose up --build
+#   docker compose logs -f tunnel   → pega a URL https://xxx.trycloudflare.com
+#
+# O app é baixado automaticamente do MediaFire na primeira execução
+# (veja entrypoint.sh). Nenhuma conta Cloudflare é necessária.
+# ─────────────────────────────────────────────────────────────
+services:
+  app:
+    build: .
+    container_name: vreng-engine
+    environment:
+      - PORT=3000
+      - MEDIAFIRE_URL=https://www.mediafire.com/download/2lxx57yu36nyrbt/vreng-engine-codigo+2.zip
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: vreng-tunnel
+    # Quick tunnel gratuito (sem conta): expõe http://app:3000 na internet
+    command: tunnel --url http://app:3000
+    depends_on:
+      - app
+    restart: unless-stopped
