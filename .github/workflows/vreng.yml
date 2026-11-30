@@ -1,0 +1,161 @@
+# ─────────────────────────────────────────────────────────────
+# vreng-engine — baixa o zip do MediaFire, roda o app e expõe
+# na internet via túnel Cloudflare grátis (quick tunnel).
+#
+# Como usar: Actions → vreng-engine → Run workflow
+# A URL pública aparece no log da etapa "Abrir túnel Cloudflare".
+# ─────────────────────────────────────────────────────────────
+name: vreng-engine
+
+on:
+  workflow_dispatch:
+    inputs:
+      mediafire_url:
+        description: "URL de download do zip (MediaFire)"
+        type: string
+        required: false
+        default: "https://www.mediafire.com/download/2lxx57yu36nyrbt/vreng-engine-codigo+2.zip"
+      app_port:
+        description: "Porta do app"
+        type: string
+        required: false
+        default: "3000"
+
+jobs:
+  vreng:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360   # máximo permitido em runners hospedados
+
+    steps:
+      # ─────────────────────────────────────────────
+      # 1. BAIXAR E EXTRAIR O ZIP (MEDIAFIRE)
+      # ─────────────────────────────────────────────
+      - name: Baixar e extrair o zip (MediaFire)
+        env:
+          MF_URL: ${{ inputs.mediafire_url }}
+        run: |
+          set -e
+          mkdir -p /tmp/vreng/app
+          echo "==> Baixando $MF_URL"
+          curl -fL -o /tmp/vreng/app.zip "$MF_URL"
+          echo "==> Tamanho: $(stat -c%s /tmp/vreng/app.zip) bytes"
+          unzip -o /tmp/vreng/app.zip -d /tmp/vreng/app
+          # Se o zip contém uma única pasta, usa ela como raiz do app
+          APP_DIR=/tmp/vreng/app
+          if [ "$(find "$APP_DIR" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] && [ -d "$(find "$APP_DIR" -mindepth 1 -maxdepth 1)" ]; then
+            APP_DIR="$(find "$APP_DIR" -mindepth 1 -maxdepth 1)"
+          fi
+          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+          echo "==> Conteúdo do app:"
+          ls -la "$APP_DIR"
+
+      # ─────────────────────────────────────────────
+      # 2. RODAR O APP (detecta Node / Python / estático)
+      # ─────────────────────────────────────────────
+      - name: Rodar o app
+        env:
+          IN_PORT: ${{ inputs.app_port }}
+        run: |
+          set -e
+          PORT="${IN_PORT:-3000}"
+          echo "APP_PORT=$PORT" >> "$GITHUB_ENV"
+          cd "$APP_DIR"
+          export PORT
+
+          if [ -f package.json ]; then
+            echo "==> App Node.js detectado"
+            npm install --omit=dev || npm install
+            if grep -q '"start"' package.json; then
+              nohup npm start > /tmp/app.log 2>&1 &
+            elif [ -f server.js ]; then
+              nohup node server.js > /tmp/app.log 2>&1 &
+            elif [ -f index.js ]; then
+              nohup node index.js > /tmp/app.log 2>&1 &
+            elif [ -f app.js ]; then
+              nohup node app.js > /tmp/app.log 2>&1 &
+            else
+              nohup node server.js > /tmp/app.log 2>&1 &
+            fi
+          elif [ -f requirements.txt ]; then
+            echo "==> App Python detectado"
+            pip install -r requirements.txt
+            if [ -f app.py ]; then
+              nohup python3 app.py > /tmp/app.log 2>&1 &
+            elif [ -f main.py ]; then
+              nohup python3 main.py > /tmp/app.log 2>&1 &
+            elif [ -f server.py ]; then
+              nohup python3 server.py > /tmp/app.log 2>&1 &
+            else
+              nohup python3 app.py > /tmp/app.log 2>&1 &
+            fi
+          elif [ -f index.html ]; then
+            echo "==> Site estático detectado"
+            nohup python3 -m http.server "$PORT" > /tmp/app.log 2>&1 &
+          else
+            echo "!! Tipo de app não reconhecido. Conteúdo:"
+            ls -la
+            echo "==> Fallback: servindo arquivos estáticos na porta $PORT"
+            nohup python3 -m http.server "$PORT" > /tmp/app.log 2>&1 &
+          fi
+
+          # Espera o servidor responder (até ~60s)
+          echo "==> Aguardando o app responder em http://localhost:$PORT ..."
+          for i in $(seq 1 30); do
+            if curl -sf "http://localhost:$PORT" > /dev/null; then
+              echo "✅ App respondendo em http://localhost:$PORT"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "⚠️ App ainda não respondeu — log:"
+          cat /tmp/app.log || true
+
+      # ─────────────────────────────────────────────
+      # 3. INSTALAR CLOUDFLARED
+      # ─────────────────────────────────────────────
+      - name: Instalar cloudflared
+        run: |
+          set -e
+          curl -fL -o /tmp/cloudflared \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x /tmp/cloudflared
+          /tmp/cloudflared --version
+
+      # ─────────────────────────────────────────────
+      # 4. ABRIR TÚNEL CLOUDFLARE (grátis, sem conta)
+      # ─────────────────────────────────────────────
+      - name: Abrir túnel Cloudflare (grátis)
+        run: |
+          set -e
+          /tmp/cloudflared tunnel --url "http://localhost:$APP_PORT" > /tmp/tunnel.log 2>&1 &
+          echo "==> Aguardando a URL do túnel..."
+          URL=""
+          for i in $(seq 1 30); do
+            URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /tmp/tunnel.log | head -1 || true)
+            [ -n "$URL" ] && break
+            sleep 2
+          done
+          if [ -n "$URL" ]; then
+            echo "TUNNEL_URL=$URL" >> "$GITHUB_ENV"
+            echo ""
+            echo "🌐 URL pública (Cloudflare Tunnel grátis): $URL"
+            echo ""
+          else
+            echo "⚠️ URL não capturada ainda — log do túnel:"
+            cat /tmp/tunnel.log || true
+          fi
+
+      # ─────────────────────────────────────────────
+      # 5. MANTER ATIVO (~5h50)
+      # ─────────────────────────────────────────────
+      - name: Manter ativo
+        run: |
+          echo "🌐 URL pública: ${TUNNEL_URL:-veja o log do túnel}"
+          echo "Sessão ativa — o app e o túnel ficam no ar por até ~5h50."
+          for i in $(seq 1 70); do
+            sleep 300
+            echo "[$(date '+%H:%M:%S')] ativo — ${TUNNEL_URL:-trycloudflare.com}"
+            curl -sf "http://localhost:$APP_PORT" > /dev/null \
+              || echo "⚠️ app não respondeu (ver /tmp/app.log)"
+          done
+          echo "Tempo máximo atingido, encerrando."
