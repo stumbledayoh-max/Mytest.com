@@ -6,17 +6,15 @@ acessível na internet através de um **túnel Cloudflare gratuito**
 
 ## Opção 1 — GitHub Actions (recomendado)
 
-1. Vá em **Actions → RDP → Run workflow**
+1. Vá em **Actions → vreng-engine → Run workflow**
 2. (Opcional) ajuste `mediafire_url` e `app_port`
-3. Acompanhe o log da etapa **"Start Cloudflare tunnel"** — a URL pública
+3. Acompanhe o log da etapa **"Abrir túnel Cloudflare"** — a URL pública
    aparece como `https://xxxx.trycloudflare.com`
-4. A sessão fica ativa por até ~5h40 (340 min). O RDP continua disponível
-   normalmente (Tailscale / AnyDesk / RustDesk).
+4. A sessão fica ativa por até ~5h50
 
 O que o workflow faz:
-- Baixa o zip do MediaFire no runner (`D:\storage\vreng-engine.zip`)
-- Extrai em `D:\storage\vreng-engine`
-- Detecta o tipo do app (**Node.js** → `npm start`/`node server.js`,
+- Baixa o zip do MediaFire e extrai em `/tmp/vreng/app`
+- Detecta o tipo do app (**Node.js** → `npm start`/`server.js`,
   **Python** → `app.py`/`main.py`, **estático** → `index.html`) e roda na porta configurada
 - Instala o `cloudflared` e abre o túnel: `cloudflared tunnel --url http://localhost:<porta>`
 - Imprime a URL pública no log
@@ -36,9 +34,9 @@ Serviços:
 
 ## Arquivos
 
-- `docker-compose.yml` — app + túnel Cloudflare
-- `Dockerfile` / `entrypoint.sh` — download do zip + detecção/ execução do app
-- `.github/workflows/static.yml` — workflow RDP + app + túnel
+- `.github/workflows/vreng.yml` — workflow: download → app → túnel
+- `docker-compose.yml` — app + túnel Cloudflare (local)
+- `Dockerfile` / `entrypoint.sh` — download do zip + detecção/execução do app
 
 ## Notas
 
