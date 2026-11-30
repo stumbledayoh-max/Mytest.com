@@ -69,6 +69,15 @@ export PORT
 echo "==> App em: $APP_DIR (porta $PORT)"
 ls -la
 
+# Dependências Python dos scripts auxiliares do app
+# (ex: compilador de APK usa Pillow/PIL para gerar ícones)
+echo "==> Instalando dependências Python (se houver)..."
+find "$APP_DIR" -name "requirements.txt" 2>/dev/null | while read -r req; do
+  echo "    - $req"
+  pip install -r "$req" || true
+done
+pip install Pillow || true
+
 # 3. Detectar o tipo de app e rodar
 if [ -f package.json ]; then
   echo "==> App Node.js detectado"
