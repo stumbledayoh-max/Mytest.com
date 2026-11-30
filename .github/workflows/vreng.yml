@@ -106,6 +106,15 @@ jobs:
           cd "$APP_DIR"
           export PORT
 
+          # Dependências Python dos scripts auxiliares do app
+          # (ex: compilador de APK usa Pillow/PIL para gerar ícones)
+          echo "==> Instalando dependências Python (se houver)..."
+          find "$APP_DIR" -name "requirements.txt" 2>/dev/null | while read -r req; do
+            echo "    - $req"
+            pip install -r "$req" || true
+          done
+          pip install Pillow || true
+
           if [ -f package.json ]; then
             echo "==> App Node.js detectado"
             npm install --omit=dev || npm install
