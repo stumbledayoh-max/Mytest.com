@@ -5,7 +5,7 @@
 # ─────────────────────────────────────────────────────────────
 set -e
 
-ZIP_URL="${MEDIAFIRE_URL:-https://www.mediafire.com/download/2lxx57yu36nyrbt/vreng-engine-codigo+2.zip}"
+ZIP_URL="${MEDIAFIRE_URL:-https://www.mediafire.com/download/eaol4hfxmmoqy7y/vreng-engine-codigo+3.zip}"
 APP_DIR="${APP_DIR:-/app/vreng-engine}"
 PORT="${PORT:-3000}"
 

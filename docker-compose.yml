@@ -14,7 +14,7 @@ services:
     container_name: vreng-engine
     environment:
       - PORT=3000
-      - MEDIAFIRE_URL=https://www.mediafire.com/download/2lxx57yu36nyrbt/vreng-engine-codigo+2.zip
+      - MEDIAFIRE_URL=https://www.mediafire.com/download/eaol4hfxmmoqy7y/vreng-engine-codigo+3.zip
     ports:
       - "3000:3000"
     restart: unless-stopped
