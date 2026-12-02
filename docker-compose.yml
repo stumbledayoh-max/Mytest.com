@@ -5,7 +5,7 @@
 #   docker compose up --build
 #   docker compose logs -f tunnel   → pega a URL https://xxx.trycloudflare.com
 #
-# O app é baixado automaticamente do MediaFire na primeira execução
+# O app é baixado automaticamente na primeira execução
 # (veja entrypoint.sh). Nenhuma conta Cloudflare é necessária.
 # ─────────────────────────────────────────────────────────────
 services:
@@ -14,7 +14,7 @@ services:
     container_name: vreng-engine
     environment:
       - PORT=3000
-      - MEDIAFIRE_URL=https://www.mediafire.com/download/eaol4hfxmmoqy7y/vreng-engine-codigo+3.zip
+      - ZIP_URL=https://kvolexdhcmiqyguqbsyl.supabase.co/storage/v1/object/public/vreng-releases/vreng-engine-codigo.zip
     ports:
       - "3000:3000"
     restart: unless-stopped

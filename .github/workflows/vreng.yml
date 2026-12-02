@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────
-# vreng-engine — baixa o zip do MediaFire, roda o app e expõe
+# vreng-engine — baixa o zip do app, roda o app e expõe
 # na internet via túnel Cloudflare grátis (quick tunnel).
 #
 # Como usar: Actions → vreng-engine → Run workflow
@@ -10,11 +10,11 @@ name: vreng-engine
 on:
   workflow_dispatch:
     inputs:
-      mediafire_url:
-        description: "URL de download do zip (MediaFire)"
+      zip_url:
+        description: "URL de download do zip do app"
         type: string
         required: false
-        default: "https://www.mediafire.com/download/eaol4hfxmmoqy7y/vreng-engine-codigo+3.zip"
+        default: "https://kvolexdhcmiqyguqbsyl.supabase.co/storage/v1/object/public/vreng-releases/vreng-engine-codigo.zip"
       app_port:
         description: "Porta do app"
         type: string
@@ -28,11 +28,11 @@ jobs:
 
     steps:
       # ─────────────────────────────────────────────
-      # 1. BAIXAR E EXTRAIR O ZIP (MEDIAFIRE)
+      # 1. BAIXAR E EXTRAIR O ZIP
       # ─────────────────────────────────────────────
-      - name: Baixar e extrair o zip (MediaFire)
+      - name: Baixar e extrair o zip
         env:
-          MF_URL: ${{ inputs.mediafire_url }}
+          ZIP_URL: ${{ inputs.zip_url }}
         run: |
           set -e
           mkdir -p /tmp/vreng/app
@@ -44,15 +44,15 @@ jobs:
 
           # ── Tentativa 1: endpoint /download/ direto (com User-Agent de navegador) ──
           echo "==> Tentativa 1: download direto"
-          curl -fL --retry 3 -A "$UA" -e "https://www.mediafire.com/" -o "$ZIP" "$MF_URL" || true
+          curl -fL --retry 3 -A "$UA" -e "https://www.mediafire.com/" -o "$ZIP" "$ZIP_URL" || true
           if is_zip; then echo "✅ ZIP válido obtido (direto)"; fi
 
           # ── Tentativa 2: extrair o link direto da página do arquivo ──
           if ! is_zip; then
             echo "==> Tentativa 2: extrair link direto da página do arquivo"
-            KEY=$(echo "$MF_URL" | sed -E 's|.*/download/([^/]+)/.*|\1|')
-            FNAME=$(echo "$MF_URL" | sed -E 's|.*/download/[^/]+/(.*)|\1|')
-            if [ -n "$KEY" ] && [ "$KEY" != "$MF_URL" ]; then
+            KEY=$(echo "$ZIP_URL" | sed -E 's|.*/download/([^/]+)/.*|\1|')
+            FNAME=$(echo "$ZIP_URL" | sed -E 's|.*/download/[^/]+/(.*)|\1|')
+            if [ -n "$KEY" ] && [ "$KEY" != "$ZIP_URL" ]; then
               PAGE_URL="https://www.mediafire.com/file/$KEY/$FNAME/file"
               curl -sL -A "$UA" -o /tmp/vreng/page.html "$PAGE_URL" || true
               DIRECT=$(grep -oE 'https://download[0-9]+\.mediafire\.com[^" ]+' /tmp/vreng/page.html | head -1 || true)
@@ -67,14 +67,14 @@ jobs:
           # ── Tentativa 3: nome do arquivo com %20 em vez de + ──
           if ! is_zip; then
             echo "==> Tentativa 3: variação do nome do arquivo (%20)"
-            ALT_URL=$(echo "$MF_URL" | sed 's/+/%20/g')
+            ALT_URL=$(echo "$ZIP_URL" | sed 's/+/%20/g')
             curl -fL --retry 3 -A "$UA" -e "https://www.mediafire.com/" -o "$ZIP" "$ALT_URL" || true
             if is_zip; then echo "✅ ZIP válido obtido (variação %20)"; fi
           fi
 
           # ── Resultado ──
           if ! is_zip; then
-            echo "❌ ERRO: não foi possível baixar um ZIP válido do MediaFire."
+            echo "❌ ERRO: não foi possível baixar um ZIP válido."
             echo "Tipo do arquivo baixado:"
             file "$ZIP" 2>/dev/null || true
             echo "Primeiros 500 bytes:"

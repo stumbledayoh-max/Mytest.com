@@ -1,11 +1,11 @@
 #!/bin/sh
 # ─────────────────────────────────────────────────────────────
-# Baixa o vreng-engine do MediaFire, extrai e roda o app.
+# Baixa o vreng-engine, extrai e roda o app.
 # Detecta automaticamente: Node.js / Python / PHP / estático.
 # ─────────────────────────────────────────────────────────────
 set -e
 
-ZIP_URL="${MEDIAFIRE_URL:-https://www.mediafire.com/download/eaol4hfxmmoqy7y/vreng-engine-codigo+3.zip}"
+ZIP_URL="${ZIP_URL:-https://kvolexdhcmiqyguqbsyl.supabase.co/storage/v1/object/public/vreng-releases/vreng-engine-codigo.zip}"
 APP_DIR="${APP_DIR:-/app/vreng-engine}"
 PORT="${PORT:-3000}"
 
@@ -49,7 +49,7 @@ if [ ! -d "$APP_DIR" ] || [ -z "$(ls -A "$APP_DIR" 2>/dev/null)" ]; then
   fi
 
   if ! is_zip; then
-    echo "❌ ERRO: não foi possível baixar um ZIP válido do MediaFire."
+    echo "❌ ERRO: não foi possível baixar um ZIP válido."
     file "$ZIP" 2>/dev/null || true
     head -c 500 "$ZIP" 2>/dev/null || true
     echo ""
