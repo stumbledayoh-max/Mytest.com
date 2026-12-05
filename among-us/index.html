@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Among Us — HTML Edition</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="assets/avatar_red.png">
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ MENU ============ -->
+  <section id="menu" class="screen active">
+    <div class="stars-bg"></div>
+    <div class="menu-inner">
+      <img id="logo" src="assets/logo.png" alt="Among Us">
+      <p class="subtitle">HTML EDITION · sprites originais</p>
+
+      <div class="menu-card">
+        <div class="char-preview">
+          <canvas id="preview-canvas" width="160" height="180"></canvas>
+        </div>
+        <div class="menu-controls">
+          <label class="field">
+            <span>Seu nome</span>
+            <input id="name-input" type="text" maxlength="12" value="Você" autocomplete="off">
+          </label>
+          <div class="field">
+            <span>Cor</span>
+            <div id="color-grid"></div>
+          </div>
+          <div class="field">
+            <span>Função</span>
+            <div id="role-select" class="seg">
+              <button data-role="crew" class="seg-btn active">Tripulante</button>
+              <button data-role="impostor" class="seg-btn">Impostor</button>
+              <button data-role="random" class="seg-btn">Aleatório</button>
+            </div>
+          </div>
+          <button id="start-btn" class="big-btn">JOGAR</button>
+        </div>
+      </div>
+
+      <div class="howto">
+        <h3>Como jogar</h3>
+        <div class="howto-cols">
+          <div><b>Mover</b> WASD / setas / joystick</div>
+          <div><b>E</b> Usar tarefa / botão de emergência</div>
+          <div><b>R</b> Reportar corpo</div>
+          <div><b>Q</b> Matar (impostor)</div>
+          <div><b>M</b> Mapa</div>
+          <div><b>Esc</b> Fechar</div>
+        </div>
+        <p class="goal">Tripulantes: complete todas as tarefas ou ejete os impostores. Impostores: elimine a tripulação sem ser descoberto.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ GAME ============ -->
+  <section id="game" class="screen">
+    <canvas id="game-canvas"></canvas>
+
+    <div id="role-banner"></div>
+
+    <div id="task-panel">
+      <div id="taskbar-wrap"><div id="taskbar-fill"></div><span id="taskbar-label">TAREFAS</span></div>
+      <ul id="task-list"></ul>
+    </div>
+
+    <div id="top-right">
+      <button id="mute-btn" class="icon-btn" title="Som">🔊</button>
+      <button id="map-btn" class="icon-btn" title="Mapa (M)">🗺️</button>
+    </div>
+    <canvas id="minimap" width="300" height="172"></canvas>
+
+    <div id="action-buttons">
+      <button id="kill-btn" class="act-btn kill hidden"><span class="cd"></span><img src="assets/knife.png" alt=""><small>MATAR (Q)</small></button>
+      <button id="report-btn" class="act-btn report hidden"><img src="assets/dead_red.png" alt=""><small>REPORTAR (R)</small></button>
+      <button id="use-btn" class="act-btn use hidden"><span class="use-icon">!</span><small>USAR (E)</small></button>
+    </div>
+
+    <div id="joystick" class="hidden"><div id="stick"></div></div>
+
+    <div id="toast"></div>
+    <div id="kill-flash"><img id="kill-knife" src="assets/knife.png" alt=""></div>
+  </section>
+
+  <!-- ============ TASK OVERLAY ============ -->
+  <div id="task-overlay" class="overlay hidden">
+    <div id="task-box">
+      <button id="task-close" class="close-x">✕</button>
+      <div id="task-content"></div>
+    </div>
+  </div>
+
+  <!-- ============ MEETING ============ -->
+  <section id="meeting" class="screen">
+    <div id="discuss-splash"><img src="assets/discuss.png" alt="DISCUSS!"></div>
+    <div id="vote-wrap" class="hidden">
+      <div id="vote-tablet">
+        <div id="vote-header">
+          <span id="vote-title">Quem é o impostor?</span>
+          <span id="vote-timer">30</span>
+        </div>
+        <div id="vote-body">
+          <div id="vote-grid"></div>
+          <div id="chat-panel"><div id="chat-log"></div></div>
+        </div>
+        <div id="vote-footer">
+          <button id="skip-vote" class="vote-ctrl">PULAR VOTO</button>
+          <span id="vote-hint">Toque em um jogador para votar</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ EJECTION ============ -->
+  <section id="ejection" class="screen">
+    <div class="stars-bg"></div>
+    <canvas id="eject-canvas"></canvas>
+    <p id="eject-text"></p>
+  </section>
+
+  <!-- ============ END ============ -->
+  <section id="endscreen" class="screen">
+    <div class="stars-bg"></div>
+    <div id="end-inner">
+      <h1 id="end-title"></h1>
+      <p id="end-sub"></p>
+      <div id="end-roles"></div>
+      <button id="again-btn" class="big-btn">JOGAR NOVAMENTE</button>
+    </div>
+  </section>
+
+</div>
+<script src="game.js"></script>
+</body>
+</html>
