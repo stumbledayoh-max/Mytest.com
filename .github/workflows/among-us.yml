@@ -1,0 +1,139 @@
+# ─────────────────────────────────────────────────────────────
+# Among Us — serve o jogo (pasta among-us/) e expõe na internet
+# via túnel Cloudflare grátis (quick tunnel, sem conta).
+#
+# Roda automaticamente no push que toca among-us/ ou neste arquivo.
+# Após estar na branch padrão, também dá pra rodar em:
+#   Actions → "Among Us — Túnel Cloudflare grátis" → Run workflow
+#
+# A URL pública aparece no log da etapa "Abrir túnel Cloudflare"
+# e no resumo (Summary) do run.
+# ─────────────────────────────────────────────────────────────
+name: Among Us — Túnel Cloudflare grátis
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_port:
+        description: "Porta do servidor"
+        type: string
+        required: false
+        default: "8080"
+  push:
+    paths:
+      - "among-us/**"
+      - ".github/workflows/among-us.yml"
+
+# Evita dois túneis ao mesmo tempo: um novo push cancela o run anterior.
+concurrency:
+  group: among-us-tunnel
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  tunnel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360   # máximo em runners hospedados (~6h)
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      # ─────────────────────────────────────────────
+      # 1. SERVIR O JOGO (estático)
+      # ─────────────────────────────────────────────
+      - name: Servir o jogo (among-us/)
+        env:
+          IN_PORT: ${{ inputs.app_port }}
+        run: |
+          set -e
+          PORT="${IN_PORT:-8080}"
+          echo "APP_PORT=$PORT" >> "$GITHUB_ENV"
+          cd among-us
+          nohup python3 -m http.server "$PORT" --bind 0.0.0.0 > /tmp/app.log 2>&1 &
+          echo "==> Aguardando o servidor em http://localhost:$PORT ..."
+          for i in $(seq 1 30); do
+            if curl -sf "http://localhost:$PORT/" > /dev/null; then
+              echo "✅ Jogo no ar em http://localhost:$PORT"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "⚠️ Servidor não respondeu — log:"; cat /tmp/app.log || true; exit 1
+
+      # ─────────────────────────────────────────────
+      # 2. INSTALAR CLOUDFLARED
+      # ─────────────────────────────────────────────
+      - name: Instalar cloudflared
+        run: |
+          set -e
+          curl -fL -o /tmp/cloudflared \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x /tmp/cloudflared
+          /tmp/cloudflared --version
+
+      # ─────────────────────────────────────────────
+      # 3. ABRIR TÚNEL CLOUDFLARE (grátis, sem conta)
+      # ─────────────────────────────────────────────
+      - name: Abrir túnel Cloudflare
+        run: |
+          set -e
+          /tmp/cloudflared tunnel --url "http://localhost:$APP_PORT" > /tmp/tunnel.log 2>&1 &
+          echo "==> Aguardando a URL do túnel..."
+          URL=""
+          for i in $(seq 1 45); do
+            URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /tmp/tunnel.log | head -1 || true)
+            [ -n "$URL" ] && break
+            sleep 2
+          done
+          if [ -n "$URL" ]; then
+            echo "TUNNEL_URL=$URL" >> "$GITHUB_ENV"
+            echo ""
+            echo "🌐 URL pública (Among Us): $URL"
+            echo ""
+            {
+              echo "## 🎮 Among Us no ar!"
+              echo ""
+              echo "**Link público (Cloudflare Tunnel grátis):**"
+              echo ""
+              echo "$URL"
+              echo ""
+              echo "_Fica no ar por até ~5h50. Para derrubar, cancele este run._"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "⚠️ URL não capturada — log do túnel:"; cat /tmp/tunnel.log || true; exit 1
+          fi
+
+      # ─────────────────────────────────────────────
+      # 3b. PUBLICAR O LINK (comentário no commit + summary)
+      # ─────────────────────────────────────────────
+      - name: Publicar link no commit
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BODY=$(printf '🎮 **Among Us no ar!**\n\nLink público (Cloudflare Tunnel grátis):\n\n%s\n\n_Fica no ar por até ~5h50. Para derrubar, cancele este run._' "$TUNNEL_URL")
+          curl -s -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            -d "$(python3 -c 'import json,os,sys; print(json.dumps({"body": sys.argv[1]}))' "$BODY")" \
+            > /tmp/comment.json
+          echo "Comentário publicado:"; python3 -c 'import json; print(json.load(open("/tmp/comment.json")).get("html_url","(falhou)"))' || true
+
+      # ─────────────────────────────────────────────
+      # 4. MANTER ATIVO (~5h50)
+      # ─────────────────────────────────────────────
+      - name: Manter ativo
+        run: |
+          echo "🌐 URL pública: ${TUNNEL_URL}"
+          echo "O jogo e o túnel ficam no ar por até ~5h50."
+          for i in $(seq 1 70); do
+            sleep 300
+            echo "[$(date '+%H:%M:%S')] ativo — ${TUNNEL_URL}"
+            curl -sf "http://localhost:$APP_PORT/" > /dev/null \
+              || echo "⚠️ app não respondeu (ver /tmp/app.log)"
+          done
+          echo "Tempo máximo atingido, encerrando."
