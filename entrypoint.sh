@@ -74,25 +74,40 @@ ls -la
 echo "==> Instalando dependências Python (se houver)..."
 find "$APP_DIR" -name "requirements.txt" 2>/dev/null | while read -r req; do
   echo "    - $req"
-  pip install -r "$req" || true
+  pip install --break-system-packages -r "$req" 2>/dev/null || pip install -r "$req" || true
 done
-pip install Pillow || true
+pip install --break-system-packages Pillow 2>/dev/null || pip install Pillow || true
 
 # Android NDK sysroot (compilador de APK precisa p/ o motor nativo em C)
 SYSROOT_DIR="$APP_DIR/android-toolchain/ndk-sysroot"
-if [ -d "$SYSROOT_DIR/usr/include" ]; then
-  echo "✅ NDK sysroot já existe em $SYSROOT_DIR"
+if [ -d "$SYSROOT_DIR/usr/include" ] && [ -f "$SYSROOT_DIR/clang_rt/libclang_rt.builtins-aarch64-android.a" ]; then
+  echo "✅ NDK sysroot + clang_rt já instalados em $SYSROOT_DIR"
 else
   echo "==> Baixando Android NDK (sysroot p/ compilar o motor nativo do APK)..."
   NDK_VER="r26d"
   NDK_ZIP="/tmp/android-ndk-${NDK_VER}-linux.zip"
+  NDK_BASE="/tmp/ndk-extract/android-ndk-${NDK_VER}/toolchains/llvm/prebuilt/linux-x86_64"
   curl -fL --retry 3 -o "$NDK_ZIP" "https://dl.google.com/android/repository/android-ndk-${NDK_VER}-linux.zip"
-  echo "==> Extraindo sysroot..."
+  echo "==> Extraindo sysroot + compiler-rt..."
   mkdir -p "$APP_DIR/android-toolchain" /tmp/ndk-extract
-  unzip -q -o "$NDK_ZIP" "android-ndk-${NDK_VER}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/*" -d /tmp/ndk-extract
-  cp -r "/tmp/ndk-extract/android-ndk-${NDK_VER}/toolchains/llvm/prebuilt/linux-x86_64/sysroot" "$SYSROOT_DIR"
+  unzip -q -o "$NDK_ZIP" \
+    "android-ndk-${NDK_VER}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/*" \
+    "android-ndk-${NDK_VER}/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/*" \
+    -d /tmp/ndk-extract
+  if [ ! -d "$SYSROOT_DIR/usr/include" ]; then
+    cp -r "$NDK_BASE/sysroot" "$SYSROOT_DIR"
+  fi
+  # O compilador do app procura os builtins em ndk-sysroot/clang_rt/
+  CLANG_RT_DIR="$SYSROOT_DIR/clang_rt"
+  mkdir -p "$CLANG_RT_DIR"
+  find "$NDK_BASE/lib/clang" -name "libclang_rt*.a" -exec cp {} "$CLANG_RT_DIR/" \; 2>/dev/null || true
+  if [ -f "$CLANG_RT_DIR/libclang_rt.builtins-arm-android.a" ]; then
+    cp "$CLANG_RT_DIR/libclang_rt.builtins-arm-android.a" "$CLANG_RT_DIR/libclang_rt.builtins-armv7-android.a"
+  fi
   rm -rf /tmp/ndk-extract "$NDK_ZIP"
   echo "✅ NDK sysroot instalado em $SYSROOT_DIR"
+  echo "==> Compiler-RT (clang_rt):"
+  ls "$CLANG_RT_DIR"
 fi
 
 # 3. Detectar o tipo de app e rodar
