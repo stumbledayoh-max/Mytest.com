@@ -78,6 +78,23 @@ find "$APP_DIR" -name "requirements.txt" 2>/dev/null | while read -r req; do
 done
 pip install Pillow || true
 
+# Android NDK sysroot (compilador de APK precisa p/ o motor nativo em C)
+SYSROOT_DIR="$APP_DIR/android-toolchain/ndk-sysroot"
+if [ -d "$SYSROOT_DIR/usr/include" ]; then
+  echo "✅ NDK sysroot já existe em $SYSROOT_DIR"
+else
+  echo "==> Baixando Android NDK (sysroot p/ compilar o motor nativo do APK)..."
+  NDK_VER="r26d"
+  NDK_ZIP="/tmp/android-ndk-${NDK_VER}-linux.zip"
+  curl -fL --retry 3 -o "$NDK_ZIP" "https://dl.google.com/android/repository/android-ndk-${NDK_VER}-linux.zip"
+  echo "==> Extraindo sysroot..."
+  mkdir -p "$APP_DIR/android-toolchain" /tmp/ndk-extract
+  unzip -q -o "$NDK_ZIP" "android-ndk-${NDK_VER}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/*" -d /tmp/ndk-extract
+  cp -r "/tmp/ndk-extract/android-ndk-${NDK_VER}/toolchains/llvm/prebuilt/linux-x86_64/sysroot" "$SYSROOT_DIR"
+  rm -rf /tmp/ndk-extract "$NDK_ZIP"
+  echo "✅ NDK sysroot instalado em $SYSROOT_DIR"
+fi
+
 # 3. Detectar o tipo de app e rodar
 if [ -f package.json ]; then
   echo "==> App Node.js detectado"
