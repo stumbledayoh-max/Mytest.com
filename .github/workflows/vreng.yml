@@ -214,27 +214,75 @@ jobs:
           /tmp/cloudflared --version
 
       # ─────────────────────────────────────────────
-      # 4. ABRIR TÚNEL CLOUDFLARE (grátis, sem conta)
+      # 4. ABRIR TÚNEL GRÁTIS (Cloudflare + fallbacks)
       # ─────────────────────────────────────────────
       - name: Abrir túnel Cloudflare (grátis)
         run: |
           set -e
-          /tmp/cloudflared tunnel --url "http://localhost:$APP_PORT" > /tmp/tunnel.log 2>&1 &
-          echo "==> Aguardando a URL do túnel..."
+          PORT="$APP_PORT"
+
+          # Cloudflare quick tunnels podem responder 429 (limite por IP).
+          # Tentamos algumas vezes; se continuar, usamos túneis grátis alternativos.
           URL=""
-          for i in $(seq 1 30); do
-            URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /tmp/tunnel.log | head -1 || true)
+          for attempt in 1 2 3 4 5; do
+            echo "==> Cloudflare quick tunnel (tentativa $attempt/5)..."
+            pkill -f "cloudflared tunnel" 2>/dev/null || true
+            : > /tmp/tunnel.log
+            /tmp/cloudflared tunnel --url "http://localhost:$PORT" > /tmp/tunnel.log 2>&1 &
+            for i in $(seq 1 30); do
+              URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/tunnel.log | head -1 || true)
+              [ -n "$URL" ] && break
+              grep -qE "429|Tunnelstore request failed|failed to request quick tunnel" /tmp/tunnel.log && break
+              sleep 2
+            done
             [ -n "$URL" ] && break
-            sleep 2
+            echo "    Cloudflare não liberou o túnel (429/limite). Log:"
+            tail -3 /tmp/tunnel.log || true
+            URL=""
+            sleep $((attempt * 15))
           done
+
+          # Fallback 1: localhost.run (SSH, sem conta)
+          if [ -z "$URL" ]; then
+            echo "==> Cloudflare indisponível — tentando localhost.run (grátis)..."
+            : > /tmp/localhostrun.log
+            ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+              -o ServerAliveInterval=30 -R "80:localhost:$PORT" \
+              nokey@localhost.run > /tmp/localhostrun.log 2>&1 &
+            for i in $(seq 1 30); do
+              URL=$(grep -oE 'https://[a-z0-9.-]+\.(lhr\.life|localhost\.run)' /tmp/localhostrun.log | head -1 || true)
+              [ -n "$URL" ] && break
+              sleep 2
+            done
+          fi
+
+          # Fallback 2: pinggy (SSH na porta 443, sem conta)
+          if [ -z "$URL" ]; then
+            echo "==> Tentando pinggy (grátis)..."
+            : > /tmp/pinggy.log
+            ssh -p 443 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+              -o ServerAliveInterval=30 -R "0:localhost:$PORT" \
+              a.pinggy.io > /tmp/pinggy.log 2>&1 &
+            for i in $(seq 1 30); do
+              URL=$(grep -oE 'https://[a-z0-9.-]+\.pinggy\.(link|io)' /tmp/pinggy.log | head -1 || true)
+              [ -n "$URL" ] && break
+              sleep 2
+            done
+          fi
+
           if [ -n "$URL" ]; then
             echo "TUNNEL_URL=$URL" >> "$GITHUB_ENV"
+            echo "$URL" > /tmp/tunnel_url.txt
             echo ""
-            echo "🌐 URL pública (Cloudflare Tunnel grátis): $URL"
+            echo "🌐 URL pública: $URL"
             echo ""
+            echo "### 🌐 URL pública: $URL" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "⚠️ URL não capturada ainda — log do túnel:"
-            cat /tmp/tunnel.log || true
+            echo "❌ Nenhum túnel gratuito disponível (Cloudflare 429 e fallbacks falharam)."
+            echo "--- cloudflared ---"; tail -20 /tmp/tunnel.log || true
+            echo "--- localhost.run ---"; tail -20 /tmp/localhostrun.log || true
+            echo "--- pinggy ---"; tail -20 /tmp/pinggy.log || true
+            exit 1
           fi
 
       # ─────────────────────────────────────────────
@@ -242,11 +290,12 @@ jobs:
       # ─────────────────────────────────────────────
       - name: Manter ativo
         run: |
-          echo "🌐 URL pública: ${TUNNEL_URL:-veja o log do túnel}"
+          URL_SHOW="${TUNNEL_URL:-$(cat /tmp/tunnel_url.txt 2>/dev/null)}"
+          echo "🌐 URL pública: ${URL_SHOW:-veja o log do túnel}"
           echo "Sessão ativa — o app e o túnel ficam no ar por até ~5h50."
           for i in $(seq 1 70); do
             sleep 300
-            echo "[$(date '+%H:%M:%S')] ativo — ${TUNNEL_URL:-trycloudflare.com}"
+            echo "[$(date '+%H:%M:%S')] ativo — ${URL_SHOW:-túnel}"
             curl -sf "http://localhost:$APP_PORT" > /dev/null \
               || echo "⚠️ app não respondeu (ver /tmp/app.log)"
           done
