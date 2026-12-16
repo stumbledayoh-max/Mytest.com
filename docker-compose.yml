@@ -14,7 +14,7 @@ services:
     container_name: vreng-engine
     environment:
       - PORT=3000
-      - ZIP_URL=https://kvolexdhcmiqyguqbsyl.supabase.co/storage/v1/object/public/vreng-releases/vreng-engine-codigo.zip
+      - ZIP_URL=https://gofile.io/d/I0UdfCIs
     ports:
       - "3000:3000"
     restart: unless-stopped
