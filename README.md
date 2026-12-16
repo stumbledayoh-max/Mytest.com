@@ -1,6 +1,6 @@
 # vreng-engine — rodando via túnel Cloudflare grátis
 
-O app **vreng-engine** (zip no Supabase Storage) roda automaticamente e fica
+O app **vreng-engine** (zip no Gofile) roda automaticamente e fica
 acessível na internet através de um **túnel Cloudflare gratuito**
 (quick tunnel, sem conta, sem domínio).
 
@@ -14,6 +14,8 @@ acessível na internet através de um **túnel Cloudflare gratuito**
 
 O que o workflow faz:
 - Baixa o zip do app e extrai em `/tmp/vreng/app`
+  (links do Gofile são resolvidos por `gofile_fetch.py`; links diretos
+  de outros hosts também funcionam)
 - Detecta o tipo do app (**Node.js** → `npm start`/`server.js`,
   **Python** → `app.py`/`main.py`, **estático** → `index.html`) e roda na porta configurada
 - Instala o `cloudflared` e abre o túnel: `cloudflared tunnel --url http://localhost:<porta>`
@@ -37,6 +39,7 @@ Serviços:
 - `.github/workflows/vreng.yml` — workflow: download → app → túnel
 - `docker-compose.yml` — app + túnel Cloudflare (local)
 - `Dockerfile` / `entrypoint.sh` — download do zip + detecção/execução do app
+- `gofile_fetch.py` — resolvedor de links públicos do Gofile (sem conta premium)
 
 ## Notas
 

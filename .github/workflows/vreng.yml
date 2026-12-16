@@ -14,7 +14,7 @@ on:
         description: "URL de download do zip do app"
         type: string
         required: false
-        default: "https://kvolexdhcmiqyguqbsyl.supabase.co/storage/v1/object/public/vreng-releases/vreng-engine-codigo.zip"
+        default: "https://gofile.io/d/I0UdfCIs"
       app_port:
         description: "Porta do app"
         type: string
@@ -42,10 +42,21 @@ jobs:
 
           is_zip() { [ -f "$ZIP" ] && unzip -t "$ZIP" > /dev/null 2>&1; }
 
+          # ── Gofile: resolve a página e baixa os arquivos ──
+          if echo "$ZIP_URL" | grep -qE 'gofile\.io/d/'; then
+            echo "==> Link do Gofile detectado — resolvendo via API..."
+            python3 "$GITHUB_WORKSPACE/gofile_fetch.py" "$ZIP_URL" /tmp/vreng/gofile || true
+            GOFILE_ZIP=$(find /tmp/vreng/gofile -iname "*.zip" | head -1 || true)
+            if [ -n "$GOFILE_ZIP" ]; then cp "$GOFILE_ZIP" "$ZIP"; fi
+            if is_zip; then echo "✅ ZIP válido obtido (Gofile)"; fi
+          fi
+
           # ── Tentativa 1: endpoint /download/ direto (com User-Agent de navegador) ──
-          echo "==> Tentativa 1: download direto"
-          curl -fL --retry 3 -A "$UA" -e "https://www.mediafire.com/" -o "$ZIP" "$ZIP_URL" || true
-          if is_zip; then echo "✅ ZIP válido obtido (direto)"; fi
+          if ! is_zip; then
+            echo "==> Tentativa 1: download direto"
+            curl -fL --retry 3 -A "$UA" -e "https://www.mediafire.com/" -o "$ZIP" "$ZIP_URL" || true
+            if is_zip; then echo "✅ ZIP válido obtido (direto)"; fi
+          fi
 
           # ── Tentativa 2: extrair o link direto da página do arquivo ──
           if ! is_zip; then

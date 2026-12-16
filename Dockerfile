@@ -9,6 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 COPY entrypoint.sh /app/entrypoint.sh
+COPY gofile_fetch.py /app/gofile_fetch.py
 RUN chmod +x /app/entrypoint.sh
 
 ENV PORT=3000
