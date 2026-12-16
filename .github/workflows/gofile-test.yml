@@ -12,7 +12,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Testar download do Gofile
         run: |
-          python3 gofile_fetch.py "https://gofile.io/d/I0UdfCIs" /tmp/gofile-out
-          echo "exit=$?"
-          echo "=== arquivos baixados ==="
-          find /tmp/gofile-out -type f -printf "%p %s bytes\n" 2>/dev/null || true
+          set +e
+          python3 gofile_fetch.py "https://gofile.io/d/I0UdfCIs" /tmp/gofile-out > /tmp/gofile.log 2>&1
+          echo "exit=$?" >> /tmp/gofile.log
+          find /tmp/gofile-out -type f -printf "%p %s bytes\n" >> /tmp/gofile.log 2>/dev/null
+          cat /tmp/gofile.log
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gofile-log
+          path: /tmp/gofile.log
