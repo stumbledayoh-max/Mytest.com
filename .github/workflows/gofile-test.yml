@@ -1,6 +1,8 @@
 name: gofile-test
 
 on:
+  push:
+    branches: [arena/f1ed6fa2-mytest-com]
   workflow_dispatch:
 
 jobs:
