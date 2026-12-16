@@ -107,7 +107,10 @@ def collect(cid, token, seen=None):
     if data.get("type") == "file":
         return [data]
     files = []
-    for item in (data.get("contents") or {}).values():
+    children = data.get("children")
+    if children is None:
+        children = data.get("contents") or {}
+    for item in children.values():
         if item.get("type") == "folder":
             files += collect(item.get("id"), token, seen)
         else:
