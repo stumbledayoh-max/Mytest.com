@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 360   # máximo permitido em runners hospedados
 
     steps:
+      - uses: actions/checkout@v4
+
       # ─────────────────────────────────────────────
       # 1. BAIXAR E EXTRAIR O ZIP
       # ─────────────────────────────────────────────
