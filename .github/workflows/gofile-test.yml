@@ -1,0 +1,16 @@
+name: gofile-test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testar download do Gofile
+        run: |
+          python3 gofile_fetch.py "https://gofile.io/d/I0UdfCIs" /tmp/gofile-out
+          echo "exit=$?"
+          echo "=== arquivos baixados ==="
+          find /tmp/gofile-out -type f -printf "%p %s bytes\n" 2>/dev/null || true
